@@ -4,7 +4,7 @@
 
 Практический справочник Lua-вызовов функций, зарегистрированных Go-окружением. Для каждой функции отдельно указаны входящие параметры и все возвращаемые переменные в фактическом порядке. В каждом примере после вызова явно выводятся значения результирующих переменных через `print(...)`. Для SQL-функций количество значений после SQL соответствует количеству `?`-плейсхолдеров и их порядку.
 
-**Всего функций:** 211
+**Всего функций:** 214
 
 ## Оглавление
 
@@ -12,6 +12,7 @@
 
 - [EncodeQRCode](#EncodeQRCode)
 - [QRCodeBase64](#QRCodeBase64)
+- [QRDecode](#QRDecode)
 - [AddLinks](#AddLinks)
 - [BeginTransaction](#BeginTransaction)
 - [ClearCache](#ClearCache)
@@ -71,6 +72,7 @@
 - [MkdirAll](#MkdirAll)
 - [PDFBatch](#PDFBatch)
 - [PDFInfo](#PDFInfo)
+- [PDFImages](#PDFImages)
 - [PNG2JPEG](#PNG2JPEG)
 - [PathEscape](#PathEscape)
 - [ReadFile](#ReadFile)
@@ -107,6 +109,7 @@
 - [GunZipString](#GunZipString)
 - [GZipString](#GZipString)
 - [ZipString](#ZipString)
+- [UnzipString](#UnzipString)
 
 ### SQL и данные
 
@@ -387,6 +390,82 @@ end
 print("base64Png:", base64Png)
 print("err:", err)
 print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="QRDecode"></a>
+## QRDecode
+
+**Категория:** Прочее
+
+Распознаёт QR-коды на картинке (PNG, JPEG или GIF в строке) библиотекой gozxing. Вокруг картинки добавляется белое поле, поэтому коды у самого края тоже читаются. Если на картинке несколько кодов, возвращаются все, сверху вниз и слева направо. Нет ни одного кода — пустой список и `code = 0`. Появилась в версии 2.0.16.
+
+### Сигнатура
+
+```lua
+codes, err, code = QRDecode(imageData)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | imageData | string | Содержимое картинки (PNG, JPEG, GIF), например `ReadFile(path)` или поле `data` из `PDFImages`. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | codes | table | Список `{data, text, x, y}`: `data` — сырые байты кода (байтовый режим), `text` — текст, как его декодировал gozxing, `x`, `y` — левый верхний угол кода в пикселях исходной картинки. При ошибке — пустая таблица. |
+| 2 | err | string | Пустая строка при успехе; текст ошибки при неуспехе. |
+| 3 | code | integer | 0 — успех; 1 — не передан imageData; 2 — картинка не распознана как PNG/JPEG/GIF; 3 — ошибка разбора QR. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local png = ReadFile("/tmp/qr.png")
+local codes, err, code = QRDecode(png)
+if code ~= 0 then
+  print("error:", err, "code:", code)
+else
+  for i, q in ipairs(codes) do
+    print(i, q.x, q.y, #q.data, q.text)
+  end
+end
+
+-- Значения всех результирующих переменных
+print("codes:", JsonToString(codes))
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+-- QR-коды из картинок PDF (справка eGov): ссылки отдельно, части данных склеиваются по порядку
+local imgs, ierr, icode = PDFImages("/tmp/spravka.pdf")
+local parts, links = {}, {}
+for _, im in ipairs(imgs) do
+  if im.err == "" and im.width >= 21 and im.height >= 21 then
+    local codes, err, code = QRDecode(im.data)
+    if code == 0 then
+      for _, q in ipairs(codes) do
+        if HasPrefix(q.data, "http") then links[#links + 1] = q.data else parts[#parts + 1] = q.data end
+      end
+    end
+  end
+end
+local xml = table.concat(parts)
+
+-- Значения всех результирующих переменных
+print("links:", #links, "parts:", #parts, "xml:", #xml)
 -- /Значения всех результирующих переменных
 ```
 
@@ -4380,12 +4459,12 @@ print("result:", result)
 
 **Категория:** Файлы и S3
 
-Читает содержимое файла из файлового/S3-хранилища с учётом пользователя и опциональной миниатюры.
+Читает содержимое файла из файлового/S3-хранилища с учётом пользователя и опциональной миниатюры. Порядок результатов: имя файла, тип, содержимое (сверено с исходником `LuaFileContent`).
 
 ### Сигнатура
 
 ```lua
-data, filename, contentType, err, code = FileContent(fileId, userId, thumb?)
+filename, contentType, data, err, code = FileContent(fileId, userId, thumb?)
 ```
 
 ### Входящие параметры
@@ -4400,9 +4479,9 @@ data, filename, contentType, err, code = FileContent(fileId, userId, thumb?)
 
 | # | Параметр | Тип | Описание |
 | --- | --- | --- | --- |
-| 1 | data | string\|nil | Содержимое файла. |
-| 2 | filename | string | Имя файла. |
-| 3 | contentType | string | MIME type. |
+| 1 | filename | string\|nil | Имя файла; при ошибке — nil. |
+| 2 | contentType | string | MIME type; при ошибке — пустая строка. |
+| 3 | data | string | Содержимое файла; при ошибке — пустая строка. |
 | 4 | err | string | Ошибка. |
 | 5 | code | integer | 0 при успехе. |
 
@@ -4411,17 +4490,17 @@ data, filename, contentType, err, code = FileContent(fileId, userId, thumb?)
 #### Пример 1
 
 ```lua
-local data, filename, contentType, err, code = FileContent(1, 101, "-thumb-small")
+local filename, contentType, data, err, code = FileContent(1, 101, "-thumb-small")
 if code ~= 0 then
   print("error:", err, "code:", code)
 else
-  print("ok:", data)
+  print("ok:", filename, contentType, #data)
 end
 
 -- Значения всех результирующих переменных
-print("data:", data)
 print("filename:", filename)
 print("contentType:", contentType)
+print("data:", #(data or ""))
 print("err:", err)
 print("code:", code)
 -- /Значения всех результирующих переменных
@@ -4430,17 +4509,17 @@ print("code:", code)
 #### Пример 2
 
 ```lua
-local data, filename, contentType, err, code = FileContent(2, 101, "-thumb-small")
+local filename, contentType, data, err, code = FileContent(2, 101, "-thumb-small")
 if code ~= 0 then
   print("error:", err, "code:", code)
 else
-  print("ok:", data)
+  print("ok:", filename, contentType, #data)
 end
 
 -- Значения всех результирующих переменных
-print("data:", data)
 print("filename:", filename)
 print("contentType:", contentType)
+print("data:", #(data or ""))
 print("err:", err)
 print("code:", code)
 -- /Значения всех результирующих переменных
@@ -8176,7 +8255,7 @@ info, err, code = PDFInfo(filename)
 
 | # | Параметр | Тип | Описание |
 | --- | --- | --- | --- |
-| 1 | info | table | Информация о PDF. |
+| 1 | info | table | Информация о PDF: `{numberOfPage = N}`. |
 | 2 | err | string | Пустая строка при успехе; текст ошибки при неуспехе. |
 | 3 | code | integer | 0 при успехе; ненулевое значение — код ошибки/состояния. |
 
@@ -8220,6 +8299,76 @@ if type(info) == "table" then
 else
   print("info:", info)
 end
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="PDFImages"></a>
+## PDFImages
+
+**Категория:** Файлы и S3
+
+Достаёт картинки (XObject `/Image`) прямо из PDF-файла без рендера страниц, в порядке объектов в файле. FlateDecode и картинки без фильтра отдаются как PNG (1/2/4/8/16 бит, оттенки серого, RGB, CMYK, PNG-предикторы, `/Decode [1 0]`, `ImageMask`), DCTDecode — исходным JPEG. Картинки с другими фильтрами (CCITTFax, JPX и т. п.) попадают в список с непустым `err` и пустым `data`. Зашифрованные PDF не поддерживаются. Появилась в версии 2.0.16.
+
+### Сигнатура
+
+```lua
+images, err, code = PDFImages(filename, maxImages?)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | filename | string | Путь к PDF-файлу на сервере. |
+| 2 | maxImages | integer | Опционально: сколько картинок вернуть самое большее (по умолчанию 500). |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | images | table | Список `{obj, width, height, filter, data, err}`: номер объекта PDF, размер в пикселях, фильтр (`/FlateDecode`, `/DCTDecode`…), содержимое (PNG или JPEG), текст ошибки по этой картинке. При ошибке — пустая таблица. |
+| 2 | err | string | Пустая строка при успехе; текст ошибки при неуспехе. |
+| 3 | code | integer | 0 — успех; 1 — не передан filename; 2 — файл не прочитан; 3 — PDF не разобран (например, зашифрован). |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local images, err, code = PDFImages("/tmp/demo.pdf")
+if code ~= 0 then
+  print("error:", err, "code:", code)
+else
+  for _, im in ipairs(images) do
+    print(im.obj, im.width .. "x" .. im.height, im.filter, #im.data, im.err)
+  end
+end
+
+-- Значения всех результирующих переменных
+print("images:", #images)
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+-- PDF из хранилища: сначала во временный файл
+local filename, contentType, data, ferr, fcode = FileContent(15, sys.user_id)
+local path = TempDir() .. "/" .. UUID() .. ".pdf"
+WriteFile(path, data)
+local images, err, code = PDFImages(path, 50)
+CommandEnvOutput("rm", "PATH=/usr/bin:/bin", "-f", path)
+
+-- Значения всех результирующих переменных
+print("images:", #images)
 print("err:", err)
 print("code:", code)
 -- /Значения всех результирующих переменных
@@ -13359,6 +13508,75 @@ end
 print("result:", result)
 print("err:", err)
 print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="UnzipString"></a>
+## UnzipString
+
+**Категория:** Форматы и кодирование
+
+Распаковывает ZIP-архив, переданный строкой, и возвращает все файлы архива (папки пропускаются). Общий объём распакованных данных ограничен 64 МиБ. Пара к `ZipString`. Появилась в версии 2.0.16.
+
+### Сигнатура
+
+```lua
+files, err, code = UnzipString(zipData)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | zipData | string | Содержимое ZIP-архива. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | files | table | Список `{name, data}`: имя файла в архиве и его содержимое. При ошибке — пустая таблица. |
+| 2 | err | string | Пустая строка при успехе; текст ошибки при неуспехе. |
+| 3 | code | integer | 0 — успех; 1 — не передан zipData; 2 — строка не является ZIP-архивом; 3 — ошибка чтения файла архива; 4 — превышен лимит 64 МиБ. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local zip = ZipString("hello")
+local files, err, code = UnzipString(zip)
+if code ~= 0 then
+  print("error:", err, "code:", code)
+else
+  for _, f in ipairs(files) do print(f.name, #f.data) end
+end
+
+-- Значения всех результирующих переменных
+print("files:", JsonToString(files))
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+-- Взять первый XML из архива
+local files, err, code = UnzipString(ReadFile("/tmp/data.zip"))
+local xml
+for _, f in ipairs(files) do
+  if HasSuffix(StrToLower(f.name), ".xml") then xml = f.data break end
+end
+
+-- Значения всех результирующих переменных
+print("files:", #files)
+print("err:", err)
+print("code:", code)
+print("xml:", xml and #xml or "нет")
 -- /Значения всех результирующих переменных
 ```
 
