@@ -1,10 +1,10 @@
 # DamuBPM Lua API
 
-[← Главная](index.html)
-
 Практический справочник Lua-вызовов функций, зарегистрированных Go-окружением. Для каждой функции отдельно указаны входящие параметры и все возвращаемые переменные в фактическом порядке. В каждом примере после вызова явно выводятся значения результирующих переменных через `print(...)`. Для SQL-функций количество значений после SQL соответствует количеству `?`-плейсхолдеров и их порядку.
 
-**Всего функций:** 214
+**Всего функций:** 229
+
+Набор функций зависит от контекста выполнения: функции из разделов «Бизнес-процессы и DML» и «Только REST-сервисы» есть не везде, а `SqlExec*`, `SqlInsert`, `SqlCall*` отключаются лицензией только для чтения. Таблица доступности и правила транзакций — `damubpm_lua_contexts_guide.md`.
 
 ## Оглавление
 
@@ -34,6 +34,7 @@
 - [Split](#Split)
 - [WriteLog](#WriteLog)
 - [beBe](#beBe)
+- [array](#array)
 
 ### DamuBPM API
 
@@ -110,6 +111,7 @@
 - [GZipString](#GZipString)
 - [ZipString](#ZipString)
 - [UnzipString](#UnzipString)
+- [HTMLTableToMaps](#HTMLTableToMaps)
 
 ### SQL и данные
 
@@ -247,6 +249,7 @@
 - [KafkaReaderClose](#KafkaReaderClose)
 - [KafkaReaderCreate](#KafkaReaderCreate)
 - [KafkaReaderCreate2](#KafkaReaderCreate2)
+- [KafkaFetchCreate2](#KafkaFetchCreate2)
 - [KafkaWriteMessage](#KafkaWriteMessage)
 - [KafkaWriteMessage2](#KafkaWriteMessage2)
 - [KafkaWriteMessage3](#KafkaWriteMessage3)
@@ -254,6 +257,24 @@
 - [KafkaInitProducer](#KafkaInitProducer)
 - [MqReceive](#MqReceive)
 - [MqSend](#MqSend)
+
+### Бизнес-процессы и DML
+
+- [BPMSStartProcess](#BPMSStartProcess)
+- [BPMSStartProcess2](#BPMSStartProcess2)
+- [BPMSRunManualTask](#BPMSRunManualTask)
+- [TerminateByInstanceId](#TerminateByInstanceId)
+- [DML](#DML)
+- [DMLI](#DMLI)
+- [Upsert](#Upsert)
+- [UpsertI](#UpsertI)
+
+### Только REST-сервисы
+
+- [Login](#Login)
+- [LoginAs](#LoginAs)
+- [SendEmailOTP](#SendEmailOTP)
+- [CheckOTP](#CheckOTP)
 
 ---
 
@@ -13846,6 +13867,766 @@ print(result)
 
 -- Значения всех результирующих переменных
 print("result:", result)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="HTMLTableToMaps"></a>
+## HTMLTableToMaps
+
+**Категория:** Форматы и кодирование
+
+Разбирает HTML и возвращает все таблицы `<table>` документа. Первая непустая строка таблицы (`<th>` или `<td>`) — заголовки, каждая следующая строка становится таблицей `{заголовок = значение}`. Текст ячейки берётся без тегов, переносы `<br>`, `<p>`, `<div>`, `<li>` заменяются пробелом, пробелы схлопываются. Вложенные таблицы в текст ячейки не попадают, но возвращаются отдельной таблицей. Внешний и вложенные списки уже помечены `array()`, поэтому `JsonToString` отдаёт JSON-массивы.
+
+### Сигнатура
+
+```lua
+tables, err, code = HTMLTableToMaps(html)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | html | string | HTML-документ или фрагмент с одной или несколькими таблицами. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | tables | table | `array` таблиц; каждая таблица — `array` строк `{заголовок = текст}`. При ошибке — `nil`. |
+| 2 | err | string | Пустая строка при успехе; иначе текст ошибки: таблиц нет, пустой или повторяющийся заголовок, `colspan`/`rowspan` не равен 1, число ячеек строки не совпадает с числом заголовков. |
+| 3 | code | integer | 0 — успех, 1 — ошибка. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local html = [[
+<table>
+  <tr><th>ИИН</th><th>ФИО</th></tr>
+  <tr><td>900101300123</td><td>Иванов<br>Иван</td></tr>
+</table>]]
+local tables, err, code = HTMLTableToMaps(html)
+if code == 0 then
+  for _, row in ipairs(tables[1]) do print(row["ИИН"], row["ФИО"]) end
+end
+
+-- Значения всех результирующих переменных
+print("tables:", JsonToString(tables))
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+-- Таблица с объединёнными ячейками не разбирается
+local tables, err, code = HTMLTableToMaps('<table><tr><th colspan="2">A</th></tr></table>')
+
+-- Значения всех результирующих переменных
+print("tables:", tables)
+print("err:", err)   -- таблица 1: строка 1: colspan не поддерживается
+print("code:", code) -- 1
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="KafkaFetchCreate2"></a>
+## KafkaFetchCreate2
+
+**Категория:** Очереди и Kafka
+
+Запускает в фоне читателя Kafka, который фиксирует offset только после успешного вызова Lua-колбэка (`FetchMessage` → колбэк → `CommitMessages`). Этим отличается от `KafkaReaderCreate2`, где сообщение читается через `ReadMessage`. Если `group` задан, партиции распределяет Kafka, а `offset` и `ppartition` не используются (offset хранит сама Kafka). Если `group` пустой, читается одна партиция `ppartition` с позиции `offset` (`-1` — с сохранённой позиции). SASL включается при непустых `username` и `password`: механизм SCRAM-SHA-256, если в `confString` есть `{"Mechanism":"SHA256"}`, иначе PLAIN. Колбэк выполняется на том же Lua-состоянии, вызовы сериализуются. Остановить читателя — `KafkaReaderClose(readerID)`.
+
+### Сигнатура
+
+```lua
+err, code = KafkaFetchCreate2(readerID, host, group, username, password, topic, offset, cb, confString, ppartition)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | readerID | string | Уникальный идентификатор читателя (для `KafkaReaderClose`, `KafFkaReaderList`). |
+| 2 | host | string | Брокеры через запятую: `host1:9092,host2:9092`. |
+| 3 | group | string | Consumer group; пустая строка — чтение одной партиции. |
+| 4 | username | string | Логин SASL; пусто — без SASL. |
+| 5 | password | string | Пароль SASL. |
+| 6 | topic | string | Топик. |
+| 7 | offset | integer | Начальный offset (только без group); `-1` — не менять. |
+| 8 | cb | string | Имя глобальной Lua-функции `cb(confString, offset, data, partition)`. |
+| 9 | confString | string | JSON-строка настроек; передаётся в колбэк первым аргументом. |
+| 10 | ppartition | integer | Номер партиции (только без group). |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | err | string | Всегда пустая строка: функция только запускает фоновое чтение, ошибки подключения пишутся в журнал сервера. |
+| 2 | code | integer | Всегда 0. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+function on_order(conf, offset, data, partition)
+  local msg = StringToJson(data)
+  WriteLog("kafka order " .. tostring(offset))
+end
+
+local err, code = KafkaFetchCreate2("orders-reader", "kafka1:9092,kafka2:9092", "damu-orders",
+  "user", "secret", "orders", -1, "on_order", '{"Mechanism":"SHA256"}', 0)
+
+-- Значения всех результирующих переменных
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+-- Без consumer group: партиция 2 с offset 1000, без SASL
+function on_msg(conf, offset, data, partition) print(partition, offset, #data) end
+local err, code = KafkaFetchCreate2("p2", "localhost:9092", "", "", "", "events", 1000, "on_msg", "{}", 2)
+
+-- Значения всех результирующих переменных
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="array"></a>
+## array
+
+**Категория:** Прочее
+
+Помечает Lua-таблицу как массив. `JsonToString`, `yaml.marshal` и ответы REST сериализуют такую таблицу как JSON-массив `[...]`, а обычную таблицу с ключами 1..n — как объект `{"1":…}`. Доступна во всех контекстах.
+
+### Сигнатура
+
+```lua
+list = array(tbl)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | tbl | table | Таблица с последовательными ключами 1..n (может быть пустой). |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | list | table | Та же таблица с пометкой массива. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local list = array({ "a", "b" })
+
+-- Значения всех результирующих переменных
+print("list:", JsonToString(list))        -- ["a","b"]
+print("plain:", JsonToString({ "a", "b" })) -- {"1":"a","2":"b"}
+-- /Значения всех результирующих переменных
+```
+
+#### Пример 2
+
+```lua
+output = { success = true, data = array({}) }
+
+-- Значения всех результирующих переменных
+print("output:", JsonToString(output)) -- {"data":[],"success":true}
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="BPMSStartProcess"></a>
+## BPMSStartProcess
+
+**Категория:** Бизнес-процессы и DML
+
+Запускает бизнес-процесс по коду и выполняет его до первой ожидающей точки (user task, manual task, intermediate catch event) или до конца. Работает на том же соединении с БД, что и вызывающий скрипт; транзакционность нового экземпляра берётся из настройки процесса (`bp_processes.is_transaction`). Регистрируется функцией `RegisterBPMLUaAPI`: есть в БП, REST, кроне, WebSocket, SOAP, автозагрузке; нет в микросервисе. Подробности — `damubpm_bpm_lua_guide.md`.
+
+### Сигнатура
+
+```lua
+output, instance, task, errText, errNum = BPMSStartProcess(processCode, userId, input)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | processCode | string | Код процесса (`bp_processes.code`). |
+| 2 | userId | integer | Пользователь, от имени которого создаётся экземпляр. В БП — `tonumber(sys.user_id)`. |
+| 3 | input | table | Входные переменные `{код = значение}`. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | output | table | Выходные переменные процесса; `nil` при ошибке. |
+| 2 | instance | string | UUID экземпляра (`bp_instances.sys$uuid`); при ошибке — число 0. |
+| 3 | task | string | UUID ожидающей задачи или пустая строка. |
+| 4 | errText | string | Текст ошибки. |
+| 5 | errNum | integer | 0 — успех; 1 — ошибка выполнения процесса. Если аргументы не того типа, функция возвращает `nil, 0, "", "", 0` — поэтому проверять и `errNum`, и `output ~= nil`. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local output, instance, task, errText, errNum =
+  BPMSStartProcess("exp_template", tonumber(sys.user_id), { entity_id = 15, url = "?code=orders&ids=7" })
+if errNum ~= 0 or output == nil then
+  last_error = errText ~= "" and errText or "Процесс не запущен"
+end
+
+-- Значения всех результирующих переменных
+print("output:", JsonToString(output or {}))
+print("instance:", instance)
+print("task:", task)
+print("errText:", errText)
+print("errNum:", errNum)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="BPMSStartProcess2"></a>
+## BPMSStartProcess2
+
+**Категория:** Бизнес-процессы и DML
+
+То же, что `BPMSStartProcess`, но с родительским экземпляром: новый экземпляр получает `bp_instances.parent_id`, поэтому `created_by` корневого экземпляра и общий ключ `pkg/bp_progress` наследуются. Без четвёртого аргумента родитель — 0.
+
+### Сигнатура
+
+```lua
+output, instance, task, errText, errNum = BPMSStartProcess2(processCode, userId, input, parentId)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | processCode | string | Код процесса. |
+| 2 | userId | integer | Пользователь. |
+| 3 | input | table | Входные переменные. |
+| 4 | parentId | integer | Внутренний id родительского экземпляра (`tonumber(sys.instance_id)`); необязательный. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | output | table | Выходные переменные; `nil` при ошибке. |
+| 2 | instance | string | UUID экземпляра; при ошибке — 0. |
+| 3 | task | string | UUID ожидающей задачи или пустая строка. |
+| 4 | errText | string | Текст ошибки (при неверном `userId` — `"error"`). |
+| 5 | errNum | integer | 0 — успех; 1 — ошибка выполнения. Ошибки типов аргументов возвращаются с `errNum = 0` и `output = nil`. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local vars, instance, task, errText, errNum = BPMSStartProcess2("exp_template", sys.user_id,
+  { entity_id = entity_id, template_id = template_id, url = "?code=" .. entity .. "&ids=" .. id }, sys.instance_id)
+
+-- Значения всех результирующих переменных
+print("file_uuid:", vars and vars.file_uuid)
+print("instance:", instance)
+print("task:", task)
+print("errText:", errText)
+print("errNum:", errNum)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="BPMSRunManualTask"></a>
+## BPMSRunManualTask
+
+**Категория:** Бизнес-процессы и DML
+
+Продолжает экземпляр с ожидающей задачи по её UUID: находит точку, проверяет обязательные выходные переменные и выполняет процесс дальше. Внимание: если вызывающий скрипт работает в транзакции, при ошибке поиска точки или проверки переменных функция откатывает **всю** транзакцию вызывающего скрипта (`Rollback`), а не только свою часть.
+
+### Сигнатура
+
+```lua
+newTask, errText, errNum = BPMSRunManualTask(task, userId, input)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | task | string | UUID ожидающей задачи (`bp_tasks.sys$uuid`). |
+| 2 | userId | integer | Пользователь. |
+| 3 | input | table | Значения выходных переменных точки. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | newTask | string | UUID следующей ожидающей задачи или пустая строка. |
+| 2 | errText | string | Текст ошибки. |
+| 3 | errNum | integer | 0 — успех; 2 — неверные аргументы или ошибка выполнения; 3 — задача не найдена; 4 — не заполнены обязательные переменные. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local newTask, errText, errNum = BPMSRunManualTask(var.task_uuid, tonumber(sys.user_id), { decision = "approve" })
+
+-- Значения всех результирующих переменных
+print("newTask:", newTask)
+print("errText:", errText)
+print("errNum:", errNum)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="TerminateByInstanceId"></a>
+## TerminateByInstanceId
+
+**Категория:** Бизнес-процессы и DML
+
+Прерывает экземпляр процесса по внутреннему id с ошибкой «Process Terminated» и сохраняет переданную таблицу как описание ошибки.
+
+### Сигнатура
+
+```lua
+errText, errNum = TerminateByInstanceId(instanceId, errorTable)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | instanceId | integer | `bp_instances.id`. |
+| 2 | errorTable | table | Произвольная таблица с описанием причины. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | errText | string | Текст ошибки. |
+| 2 | errNum | integer | 0 — успех; 1 — `instanceId` не число; 2 — второй аргумент не таблица; 3 — ошибка прерывания. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local errText, errNum = TerminateByInstanceId(tonumber(sys.instance_id), { reason = "Отменено пользователем" })
+
+-- Значения всех результирующих переменных
+print("errText:", errText)
+print("errNum:", errNum)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="DML"></a>
+## DML
+
+**Категория:** Бизнес-процессы и DML
+
+Изменяет одну запись сущности тем же движком, что и `/restapi/update_v_1_1`: с проверкой прав пользователя на сущность и поля, обязательных полей и валидаций сущности, затем запускает триггеры сущности (`entityEvent`, события сохранения). В транзакции каждая операция идёт под `SAVEPOINT`, поэтому вызывать её можно только там, где транзакция действительно открыта (см. `damubpm_lua_contexts_guide.md`).
+
+### Сигнатура
+
+```lua
+id, err, code = DML(action, tableName, userId, values, dontRunTriggers)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | action | string | `insert`, `update`, `delete`. |
+| 2 | tableName | string | Код сущности (таблица). |
+| 3 | userId | integer | Пользователь, от имени которого проверяются права. |
+| 4 | values | table | Поля записи; для `update`/`delete` обязателен `id`. |
+| 5 | dontRunTriggers | boolean | `true` — не запускать триггеры сущности. По умолчанию `false`. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | id | string | id вставленной записи строкой (`"0"` для update/delete); `nil` при ошибке. |
+| 2 | err | string | Текст ошибки. |
+| 3 | code | integer | 0 — успех; 2 — неверные аргументы; 3 — ошибка DML или триггера. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local id, err, code = DML("insert", "its_d_newreq", tonumber(sys.user_id), { title = "Новая заявка", dep_id = 3 })
+
+-- Значения всех результирующих переменных
+print("id:", id)
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="DMLI"></a>
+## DMLI
+
+**Категория:** Бизнес-процессы и DML
+
+`DML` без проверки прав доступа и обязательных полей (служебные операции из БП и пакетов); валидации сущности выполняются. Триггеры сущности запускаются, если не передан `dontRunTriggers = true`. Сигнатура и результаты те же, что у `DML`.
+
+### Сигнатура
+
+```lua
+id, err, code = DMLI(action, tableName, userId, values, dontRunTriggers)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | action | string | `insert`, `update`, `delete`. |
+| 2 | tableName | string | Код сущности. |
+| 3 | userId | integer | Пользователь (пишется в `created_by`/`updated_by`). |
+| 4 | values | table | Поля записи. |
+| 5 | dontRunTriggers | boolean | `true` — без триггеров. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | id | string | id вставленной записи строкой; `nil` при ошибке. |
+| 2 | err | string | Текст ошибки. |
+| 3 | code | integer | 0 — успех; 2 — неверные аргументы; 3 — ошибка. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local id, err, code = DMLI("update", "its_d_newreq", tonumber(sys.user_id), { id = var.id, status = "done" })
+
+-- Значения всех результирующих переменных
+print("id:", id)
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="Upsert"></a>
+## Upsert
+
+**Категория:** Бизнес-процессы и DML
+
+Вставляет запись или обновляет существующую, найденную по набору ключевых полей. Проверяет права пользователя и обязательные поля. Триггеры сущности **не** запускает (в отличие от `DML`).
+
+### Сигнатура
+
+```lua
+id, err, code = Upsert(keys, tableName, userId, values)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | keys | string | Ключевые поля через `;`, например `"table_part_id;attr_id"`. |
+| 2 | tableName | string | Код сущности. |
+| 3 | userId | integer | Пользователь. |
+| 4 | values | table | Поля записи, включая ключевые. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | id | string | id вставленной записи строкой (при обновлении может быть `"0"`); `nil` при ошибке. |
+| 2 | err | string | Текст ошибки. |
+| 3 | code | integer | 0 — успех; 2 — неверные аргументы; 3 — ошибка. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local id, err, code = Upsert("code", "params", tonumber(sys.user_id), { code = "my_param", value = "1" })
+
+-- Значения всех результирующих переменных
+print("id:", id)
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="UpsertI"></a>
+## UpsertI
+
+**Категория:** Бизнес-процессы и DML
+
+`Upsert` без проверки прав доступа и обязательных полей. Триггеры не запускает.
+
+### Сигнатура
+
+```lua
+id, err, code = UpsertI(keys, tableName, userId, values)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | keys | string | Ключевые поля через `;`. |
+| 2 | tableName | string | Код сущности. |
+| 3 | userId | integer | Пользователь. |
+| 4 | values | table | Поля записи. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | id | string | id записи строкой; `nil` при ошибке. |
+| 2 | err | string | Текст ошибки. |
+| 3 | code | integer | 0 — успех; 2 — неверные аргументы; 3 — ошибка. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local id, err, code = UpsertI("table_part_id;attr_id", "table_part_cols", 1, { table_part_id = 10, attr_id = 55, nn = 1 })
+
+-- Значения всех результирующих переменных
+print("id:", id)
+print("err:", err)
+print("code:", code)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="Login"></a>
+## Login
+
+**Категория:** Только REST-сервисы
+
+Авторизует текущий HTTP-запрос REST-сервиса как пользователя `userId`: пишет `user_id` в cookie-сессию, проверяет блокировку (`users.is_locked`) и ограничение входа по IP (`DAMU_ALLOW_INTERNET_AUTH*`), записывает событие входа. Есть только в `/restapi/services/run/*` и MCP-сервисах.
+
+### Сигнатура
+
+```lua
+errText, errCode = Login(userId, deviceToken)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | userId | integer | id пользователя. |
+| 2 | deviceToken | string | Токен устройства (push); необязательный. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | errText | string | Пустая строка при успехе. |
+| 2 | errCode | integer | 0 — успех; 1 — пользователь не найден, заблокирован или вход с этого IP запрещён; 401 — сессия создана, но событие входа не записалось. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local errText, errCode = Login(user_id, request.input.device_token or "")
+if errCode ~= 0 then http_response_code = 401 output = { success = false, error = errText } return end
+
+-- Значения всех результирующих переменных
+print("errText:", errText)
+print("errCode:", errCode)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="LoginAs"></a>
+## LoginAs
+
+**Категория:** Только REST-сервисы
+
+Как `Login`, но дополнительно сохраняет в сессии `last_user_id` — исходного пользователя (вход «от имени»).
+
+### Сигнатура
+
+```lua
+errText, errCode = LoginAs(userId, lastUserId, deviceToken)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | userId | integer | Пользователь, под которым входим. |
+| 2 | lastUserId | integer | Исходный пользователь. |
+| 3 | deviceToken | string | Токен устройства; необязательный. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | errText | string | Пустая строка при успехе. |
+| 2 | errCode | integer | 0 — успех; 1 — пользователь не найден, заблокирован или IP запрещён; 401 — ошибка записи события входа. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local errText, errCode = LoginAs(target_id, tonumber(request.user_id), "")
+
+-- Значения всех результирующих переменных
+print("errText:", errText)
+print("errCode:", errCode)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="SendEmailOTP"></a>
+## SendEmailOTP
+
+**Категория:** Только REST-сервисы
+
+Создаёт новый одноразовый код, сохраняет его в cookie-сессии и отправляет на email через пакет 2FA (тот же механизм, что вход при `DAMU_2FA=email`).
+
+### Сигнатура
+
+```lua
+errText, errCode = SendEmailOTP(email)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | email | string | Адрес получателя. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | errText | string | Пустая строка; `"Param1 is not email"`, если аргумент не строка. |
+| 2 | errCode | integer | 0 — код отправлен в обработку; 1 — неверный аргумент. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+local errText, errCode = SendEmailOTP(request.input.email)
+
+-- Значения всех результирующих переменных
+print("errText:", errText)
+print("errCode:", errCode)
+-- /Значения всех результирующих переменных
+```
+
+[↑ К оглавлению](#оглавление)
+
+---
+
+<a id="CheckOTP"></a>
+## CheckOTP
+
+**Категория:** Только REST-сервисы
+
+Сравнивает код с одноразовым кодом из cookie-сессии текущего запроса (`SendEmailOTP` или вход с 2FA).
+
+### Сигнатура
+
+```lua
+ok = CheckOTP(otp)
+```
+
+### Входящие параметры
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | otp | string | Код, который ввёл пользователь. |
+
+### Результирующие параметры (возвращаемые переменные)
+
+| # | Параметр | Тип | Описание |
+| --- | --- | --- | --- |
+| 1 | ok | boolean | `true`, если код совпал; `false`, если не совпал, кода в сессии нет или аргумент не строка. |
+
+### Примеры
+
+#### Пример 1
+
+```lua
+if not CheckOTP(request.input.otp) then
+  http_response_code = 403
+  output = { success = false, error = "Неверный код" }
+  return
+end
+
+-- Значения всех результирующих переменных
+print("ok:", true)
 -- /Значения всех результирующих переменных
 ```
 

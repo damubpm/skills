@@ -1,7 +1,5 @@
 # DamuBPM — экранные формы для User Task
 
-[← Главная](index.html)
-
 Практическое руководство: JIT JavaScript, Angular HTML, переменные процесса, валидация, табличные части, облачная ЭЦП и автогенерация форм.
 
 ## Содержание
@@ -563,4 +561,3 @@ this.f.login.setErrors({
 
 Источники: предоставленные JavaScript и HTML; DamuBPM JIT Widget Developer Guide; DamuBPM BPM / Lua Guide. Все доработки в примерах обозначены отдельно от исходного поведения.
 
-[← Вернуться на Главную](index.html)

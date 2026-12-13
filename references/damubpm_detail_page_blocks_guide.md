@@ -1,7 +1,5 @@
 # DamuBPM — детализированные страницы по UI-блокам
 
-[← Главная](index.html)
-
 Практическая справка по построению автогенерируемых detail-страниц DamuBPM через `pages_ui_blocks` и `pages_ui_blocks_n`. Документ основан на фактической странице `pagesdetails` (`pages.id=4478`, `is_auto=1`) и текущем механизме `pkg/page → pages_for_gen_ng → ParseTemplate` в `test-helpdeskv19`.
 
 > Главная идея: **страница задаёт общий шаблон, `pages_ui_blocks` задаёт контейнеры, а `pages_ui_blocks_n` задаёт содержимое и связи между контейнерами.** Сгенерированные `pages.angular_template` и `pages.angular_json` являются результатом генерации, а не основным местом ручного редактирования.
@@ -782,4 +780,3 @@ page_cus_blocks
 
 А `pages.angular_template` и `pages.angular_json` рассматривать как **скомпилированный результат** этих настроек.
 
-[← Главная](index.html)

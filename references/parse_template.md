@@ -1,7 +1,5 @@
 # ParseTemplate — Lua справочник
 
-[← На главную](index.html)
-
 Практический справочник по формированию текста, HTML, документов и динамических фрагментов из Lua-скриптов с помощью `ParseTemplate`.
 
 ## Содержание
@@ -1060,7 +1058,5 @@ local htmlText, errText, errNum = render(
 **Пояснение:** Рекомендуемый helper для повторного использования в Lua-скриптах.
 
 ---
-
-[← Вернуться на главную](index.html)
 
 `ParseTemplate` Lua Reference

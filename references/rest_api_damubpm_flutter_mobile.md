@@ -1,7 +1,5 @@
 # REST API DamuBPM для Flutter и Mobile
 
-[← Главная](index.html)
-
 Практическая документация по REST API DamuBPM для мобильных приложений, включая Flutter/Dart.
 
 Документ охватывает:
@@ -1333,7 +1331,5 @@ POST /restapi/bpms/start  (entityActionByID / entityTool)
 ```
 
 ---
-
-[← Главная](index.html)
 
 `DamuBPM REST API · Flutter · Mobile`

@@ -1,7 +1,5 @@
 # Query в DamuBPM: SQL, параметры, фильтры и 60 примеров
 
-[← Главная](index.html)
-
 Материал составлен по серверному обработчику Query и штатной CRUD/JIT-логике DamuBPM через `Models.QueryOptions` и `dbQueryService.getQuery()`.
 
 > **Важно:** Важно.
@@ -1076,8 +1074,6 @@ this.loadQuery('ai_prompt', {
 | items.length используется как общее количество | Для пагинации использовать allCount . |
 
 DamuBPM Query — практическое руководство.
-
-[← Главная](index.html)
 
 ## SQL с `?` placeholders — 30 примеров
 

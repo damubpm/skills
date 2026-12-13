@@ -1,7 +1,5 @@
 # DamuBPM REST API + Lua
 
-[← Вернуться на Главную](index.html)
-
 Практический справочник по созданию REST API на Lua в DamuBPM.
 
 ---
@@ -1420,4 +1418,3 @@ output = {
 
 ---
 
-[← Вернуться на Главную](index.html)
