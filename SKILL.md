@@ -1,6 +1,6 @@
 ---
 name: "damubpm-development"
-description: "DamuBPM development standards and reusable implementation guidance. Use for designing, implementing, reviewing, debugging, or refactoring DamuBPM backend logic, JIT frontend components, HTML/CSS/JavaScript/Angular UI, Flutter applications, REST APIs, PostgreSQL queries and migrations, accounting postings (its_coa, bookkeeping models, reports), electronic signatures (ЭЦП НУЦ РК via gost-kz.js: CMS/XML signing, ЭЦП profiles), progress of long-running business processes (pkg/bp_progress → WebSocket → damubpm_design), and related B-Apps development tasks."
+description: "DamuBPM development standards and reusable implementation guidance. Use for designing, implementing, reviewing, debugging, or refactoring DamuBPM backend logic, JIT frontend components, HTML/CSS/JavaScript/Angular UI, Flutter applications, REST APIs, PostgreSQL queries and migrations, accounting postings (its_coa, bookkeeping models, reports), electronic signatures (ЭЦП НУЦ РК via gost-kz.js: CMS/XML signing, ЭЦП profiles), progress of long-running business processes (pkg/bp_progress → WebSocket → damubpm_design), list page filters (filter_sets, filter_set_dtls, filter_set_cols, quick filters, subquery filters), and related B-Apps development tasks."
 ---
 
 # DamuBPM Development
@@ -46,6 +46,7 @@ description: "DamuBPM development standards and reusable implementation guidance
 - ЭЦП НУЦ РК в браузере (библиотека /cms/js/gost-kz.js без NCALayer, подпись CMS/XML, проверка, подключение в JIT через scriptsService.loadUrl, страницы gost-kz-demo и gost-kz-profile, хранение профиля ЭЦП в localStorage/IndexedDB, метод loadSavedKey, OID и порядок байт НУЦ РК, ограничения, перенос): `references/damubpm_gost_kz_guide.md`
 - Lua API (все функции, порядок результатов, примеры), в т.ч. `PDFImages`, `QRDecode`, `UnzipString`: `references/lua_api_quotes.md`
 - Сущности (таблицы) модулей CORE и BPMS — все 508 таблиц, поля, типы, ссылки, табличные части, обратные связи, полиморфные ключи (entities, entity_attrs, table_parts, pages*, users/roles, bp_processes/bp_points/bp_instances/bp_tasks, tasks/task_approve_*, files, exp_templates, patch_*): `references/damubpm_core_bpms_entities.md` (копия в документах проекта: `claude/core-bpms-entities.md`). Читать перед любым SQL/Lua/страницей/БП, где упоминаются системные таблицы; искать нужную таблицу по якорю `<a id="<код>">`.
+- Фильтры списочных страниц (filter_sets, filter_set_dtls, filter_set_cols: быстрые фильтры «Зафиксировать фильтр», «По дочернему атрибуту» + подзапрос, подстановка `?`/`#`, запрос вариантов, get_filter_cols_by_code, кеш, перенос, проверка через QueryWithCount): `references/damubpm_list_filters_guide.md`
 - Ход выполнения длительных БП: процент и статус из scriptTask по WebSocket в виджет damubpm_design (pkg/bp_progress: start/step/set/done/fail/cancel/isCancelled, P.run, получатель, ключ и seq, предел частоты, таблица bpms_progress, REST bp_progress, панель виджета, событие damu-bp-progress, формат сообщения ServeMsgToUser, диагностика, перенос): `references/damubpm_bp_progress_guide.md`
 
 ## Карта справочников
@@ -71,6 +72,7 @@ description: "DamuBPM development standards and reusable implementation guidance
 | Ход выполнения длительных БП | `references/damubpm_bp_progress_guide.md` |
 | Query: SQL, параметры, фильтры, `getQuery` | `references/damubpm_query_guide.md` |
 | Фильтры select/query по коду | `references/damubpm_select_query_code_filter_guide.md` |
+| Фильтры списков: filter_sets / filter_set_dtls / filter_set_cols, быстрые фильтры, подзапросы | `references/damubpm_list_filters_guide.md` |
 | CRUD в JIT: insert/update/delete, `update_v_1_1` | `references/damubpm_crud_jit_guide.md` |
 | Генерация страниц сущностей, шаблоны страниц | `references/damubpm_page_generation_guide.md` |
 | Блоки details-страниц, вкладки | `references/damubpm_detail_page_blocks_guide.md` |
@@ -201,3 +203,10 @@ description: "DamuBPM development standards and reusable implementation guidance
 81. QR в PDF читать так: `PDFImages(path)` → картинки `{obj, width, height, filter, data, err}` (PNG, для DCTDecode — JPEG) → `QRDecode(im.data)` → `{data, text, x, y}`; части склеивать в порядке объектов PDF, ссылки `http(s)://` отделять. Рендер страницы soffice (`draw_png_Export`, 300 dpi) плотные QR (версия 40) не читает — только запасной путь. `PDFImages` принимает путь к файлу: содержимое из хранилища сначала `WriteFile` во `TempDir()`, после работы удалить.
 82. `UnzipString(zipData)` → `{name, data}` (лимит 64 МиБ), пара к `ZipString`. Все три функции при ошибке возвращают пустую таблицу, текст и `code ~= 0`; нет QR на картинке — пустой список и `code = 0`. QR, созданные zxing-cpp writer (ECI 899), gozxing не читает — для тестов генерировать QR другой библиотекой (segno).
 83. `FileContent(id, user_id[, thumb])` возвращает `filename, contentType, data, err, code` (при ошибке первым идёт nil). Готовый разбор справок eGov — БП `egov_spravka_parse` (модуль `egov`): вход `file_id` или `file_code`, выход `result` (JSON), `xml`.
+
+## Фильтры списков (кратко)
+
+84. Фильтры списка (шаблон `list`) — `filter_sets` (`pages.filter_set_id`, авто-набор с кодом сущности) ─< `filter_set_cols` (колонка/фильтр: `alias`, `title`, `nn`, `is_advanced`, `default_dtl_id`) и `filter_set_dtls` (как фильтровать: атрибут, `data_type_id`, `query_id`, `fixed`, `by_child_attr`, `subquery`). Шаблон читает их при открытии через query `get_filter_cols_by_code` — страницу перегенерировать не нужно, только сбросить кеш (любой MCP `db_execute_sql`; правки через `lua_exec` кеш не чистят).
+85. `fixed = 1` у детали из `default_dtl_id` — быстрый фильтр над списком: с запросом вариантов (`dtl.query_id`, иначе `def_sel_query` справочника) — кнопки `p-selectButton` «Все | …» по `id` и `name`/`title`, без запроса — поле ввода. `filter_set_cols.def_query_id` шаблон не читает.
+86. `by_child_attr = 1` + `subquery`: условие вставляется в WHERE как есть (алиас `main`, колонка в query не нужна). Значение — в **один** `?`; reference приходит строкой `(1,2)` (`flt$x$in$=(1,2)`): `in ?`/`in #` не работают, писать `(<выражение>)::text = any(string_to_array(regexp_replace(?::text, '[^0-9,]', '', 'g'), ','))`. `#` заменяется значением только в строковом режиме (`ilike '%#%'`).
+87. Ключ переноса деталей — `set_id + entity_attr_id` (у каждой детали в наборе свой атрибут; нет свободного — атрибут-формула без колонки), колонок — `set_id + alias`. Набор переносится целиком: детали и колонки, которых нет в файле, на приёмнике удаляются. Query вариантов с `entity_id` — `no_check_grant = 1`, иначе у не-admin он падает на ограничениях видимости. Проверка: `QueryWithCount("?code=<query>&flt$<alias>$in$=(2)&page=1&perpage=1", user_id)` под admin и не-admin, «Есть + Нет = всего».
