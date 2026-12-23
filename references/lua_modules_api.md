@@ -8176,7 +8176,7 @@ res, code = pkg.ImagickTest()
 ## Другие модули
 
 - `pkg/yaml` — `damubpm_pkg_yaml.md`.
-- `pkg/s3` — `damubpm_pkg_s3.md` (сборка 2.0.19+).
+- `pkg/s3` — `damubpm_pkg_s3.md` (сборка 2.0.19+, пользователи и политики MinIO — 2.0.20+).
 - `pkg/tigerbeetle` — `lua_pkg_tigerbeetle.md` (только в сборках с TigerBeetle; в остальных модуль пустой; адрес и кластер — переменные `DAMU_TIGERBEETLE_HOST`, `DAMU_TIGERBEETLE_CLUSTER`).
 - `dbrequire("pkg/<код>")` — загрузка Lua-пакетов, сохранённых в таблице `luas` (не Go-модуль).
 
